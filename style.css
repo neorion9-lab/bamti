@@ -352,10 +352,75 @@ button {
   display: none !important;
 }
 
+/* AI Counseling Panel */
+.counseling-panel {
+  margin-top: 30px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+}
+
+.counseling-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.student-info-box {
+  padding: 12px;
+  background: var(--surface-strong);
+  border-radius: 4px;
+  margin-bottom: 16px;
+}
+
+.concern-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+textarea#teacherConcern {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+pre#counselingDataPreview {
+  background: var(--surface-strong);
+  padding: 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.counseling-result {
+  margin-top: 24px;
+  padding: 20px;
+  background: #f0fdfa;
+  border-left: 4px solid var(--teal);
+  border-radius: 4px;
+}
+
+.counseling-disclaimer {
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
 @media (max-width: 860px) {
   .login-layout,
   .student-layout,
-  .admin-grid {
+  .admin-grid,
+  .counseling-content {
     grid-template-columns: 1fr;
   }
 

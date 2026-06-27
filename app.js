@@ -161,10 +161,45 @@ function renderAdminDashboard() {
     <section class="admin-grid" aria-label="전체 학생 정보">
       ${STUDENTS.map(renderStudentCard).join("")}
     </section>
+
+    <section id="aiCounselingSection" class="counseling-panel hidden">
+      <div class="section-title">
+        <h3>AI 학생 상담 전략 도우미</h3>
+      </div>
+      <div class="counseling-content">
+        <div class="counseling-input-area">
+          <p class="eyebrow">Target Student</p>
+          <h4>선택된 학생 정보</h4>
+          <div id="counselingStudentInfo" class="student-info-box">학생을 선택해주세요.</div>
+          
+          <label for="teacherConcern" class="concern-label">교사 상담 고민 입력</label>
+          <textarea id="teacherConcern" rows="4" placeholder="예: 수업 참여는 좋은데 평가 결과가 낮습니다. 어떻게 상담하면 좋을까요?"></textarea>
+          
+          <button id="requestAiCounselingBtn" class="primary-button" style="margin-top: 10px;">AI 상담 전략 받기</button>
+        </div>
+        <div class="counseling-preview-area">
+          <p class="eyebrow">Preview</p>
+          <h4>전송 데이터 미리보기 (익명화)</h4>
+          <pre id="counselingDataPreview">선택된 학생과 고민이 여기에 표시됩니다.</pre>
+        </div>
+      </div>
+      
+      <p id="aiCounselingError" class="form-message"></p>
+      
+      <div id="aiCounselingResult" class="counseling-result hidden">
+        <h4>💡 AI 상담 전략</h4>
+        <div id="aiCounselingContent"></div>
+      </div>
+      
+      <p class="counseling-disclaimer">
+        AI 상담 전략은 참고용입니다. 최종 판단과 실제 상담은 교사가 학생의 상황을 종합적으로 고려하여 진행해야 합니다.
+      </p>
+    </section>
   `;
 
   showOnly(adminView);
   logoutButton.classList.remove("hidden");
+  initAiCounselingLogic();
 }
 
 function renderStudentCard(student) {
@@ -176,6 +211,7 @@ function renderStudentCard(student) {
         <p class="student-number">학번 ${student.id}</p>
         ${renderGrades(student.grades, true, `gradesTitle-${student.id}`)}
         ${renderTraits(student)}
+        <button class="primary-button counseling-btn" data-student-id="${student.id}" style="margin-top: 16px; width: 100%;">상담 전략 요청</button>
       </div>
     </article>
   `;
@@ -210,6 +246,103 @@ function renderTraits(student) {
       </ul>
     </section>
   `;
+}
+
+let selectedStudentForCounseling = null;
+
+function initAiCounselingLogic() {
+  const aiCounselingSection = document.getElementById("aiCounselingSection");
+  const counselingBtns = document.querySelectorAll(".counseling-btn");
+  const studentInfoDiv = document.getElementById("counselingStudentInfo");
+  const dataPreviewPre = document.getElementById("counselingDataPreview");
+  const teacherConcernTextarea = document.getElementById("teacherConcern");
+  const requestBtn = document.getElementById("requestAiCounselingBtn");
+  const resultDiv = document.getElementById("aiCounselingResult");
+  const resultContent = document.getElementById("aiCounselingContent");
+  const errorMsg = document.getElementById("aiCounselingError");
+
+  // 보안 점검용 주석
+  // 1. 프론트엔드에 API 키를 넣으면 개발자 도구에서 노출될 수 있다.
+  // 2. Gemini API 호출은 Vercel Serverless Function에서 처리한다.
+  // 3. .env 파일은 GitHub에 올리지 않는다.
+  // 4. Vercel 배포 시에는 Project Settings의 Environment Variables에 GEMINI_API_KEY를 등록해야 한다.
+  // 5. Gemini로 전송하는 데이터는 이름, 학번, 사진 경로를 제외한 최소 정보로 제한한다.
+
+  counselingBtns.forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      const studentId = e.target.getAttribute("data-student-id");
+      selectedStudentForCounseling = STUDENTS.find(s => s.id === studentId);
+      
+      aiCounselingSection.classList.remove("hidden");
+      resultDiv.classList.add("hidden");
+      errorMsg.textContent = "";
+      
+      studentInfoDiv.innerHTML = `<strong>${selectedStudentForCounseling.name}</strong> (학번: ${selectedStudentForCounseling.id})`;
+      updatePreview();
+      aiCounselingSection.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+
+  teacherConcernTextarea.addEventListener("input", updatePreview);
+
+  function updatePreview() {
+    if (!selectedStudentForCounseling) return;
+    
+    const studentIndex = STUDENTS.findIndex(s => s.id === selectedStudentForCounseling.id);
+    const alias = `학생 ${String.fromCharCode(65 + studentIndex)}`;
+    
+    const gradeSummary = Object.entries(selectedStudentForCounseling.grades).map(([k, v]) => `${k}: ${v}`).join(', ');
+    const learningTraits = selectedStudentForCounseling.traits.join(" ") + " " + selectedStudentForCounseling.teacherMemo;
+    
+    const previewData = {
+      studentAlias: alias,
+      gradeSummary: gradeSummary,
+      learningTraits: learningTraits,
+      teacherConcern: teacherConcernTextarea.value
+    };
+    
+    dataPreviewPre.textContent = JSON.stringify(previewData, null, 2);
+    return previewData;
+  }
+
+  requestBtn.addEventListener("click", async () => {
+    const concern = teacherConcernTextarea.value.trim();
+    if (!concern) {
+      errorMsg.textContent = "상담 고민을 먼저 입력해주세요.";
+      return;
+    }
+    
+    const requestData = updatePreview();
+    if (!requestData) return;
+
+    errorMsg.textContent = "";
+    resultDiv.classList.remove("hidden");
+    resultContent.innerHTML = "<p>AI가 상담 전략을 생성하는 중입니다...</p>";
+    requestBtn.disabled = true;
+
+    try {
+      const response = await fetch('/api/gemini-counseling', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestData)
+      });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        resultContent.innerHTML = `<pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">${data.result}</pre>`;
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (error) {
+      console.error(error);
+      resultContent.innerHTML = "";
+      resultDiv.classList.add("hidden");
+      errorMsg.textContent = "AI 상담 전략을 불러오지 못했습니다. API 키 또는 Vercel 환경 변수를 확인해주세요.";
+    } finally {
+      requestBtn.disabled = false;
+    }
+  });
 }
 
 showOnly(loginView);
